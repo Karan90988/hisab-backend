@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { db } from '../db/index.js';
-import { dayClosings } from '../db/schema.js';
-import { eq } from 'drizzle-orm';
+import { dayClosings, qrAccounts } from '../db/schema.js';
+import { eq, inArray } from 'drizzle-orm';
 import { requireAuth, AuthRequest } from '../middleware/auth.js';
 import { ClosingService } from '../services/ClosingService.js';
 
@@ -32,6 +32,24 @@ dayClosingRouter.get('/:date', async (req: AuthRequest, res: Response) => {
     }
 
     const dc = result[0];
+
+    // Enrich qrCollections with QR account names
+    const rawCollections = (dc.qrCollections as { qrAccountId: string; amount: number }[]) || [];
+    let enrichedCollections: { qrAccountId: string; qrName: string; amount: number }[] = [];
+
+    if (rawCollections.length > 0) {
+      const ids = rawCollections.map((c) => c.qrAccountId);
+      const accounts = await db
+        .select({ id: qrAccounts.id, name: qrAccounts.name })
+        .from(qrAccounts)
+        .where(inArray(qrAccounts.id, ids));
+      const nameMap = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
+      enrichedCollections = rawCollections.map((c) => ({
+        ...c,
+        qrName: nameMap[c.qrAccountId] ?? 'QR',
+      }));
+    }
+
     res.json({
       dayClosing: {
         ...dc,
@@ -39,6 +57,7 @@ dayClosingRouter.get('/:date', async (req: AuthRequest, res: Response) => {
         todaysCashUsed: Number(dc.todaysCashUsed),
         todaysCashCollection: Number(dc.todaysCashCollection),
         dhandaAmount: Number(dc.dhandaAmount),
+        qrCollections: enrichedCollections,
       },
     });
   } catch (err) {

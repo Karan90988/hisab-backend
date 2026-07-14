@@ -158,6 +158,40 @@ authRouter.post(
   }
 );
 
+// PUT /api/auth/users/:id  (update name)
+authRouter.put('/users/:id', requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = req.params['id'] as string;
+    const { name } = req.body as { name?: string };
+
+    if (!name || !name.trim()) {
+      res.status(400).json({ error: 'name is required' });
+      return;
+    }
+
+    if (req.user?.id !== id) {
+      res.status(403).json({ error: 'You can only update your own profile' });
+      return;
+    }
+
+    const [updated] = await db
+      .update(users)
+      .set({ name: name.trim(), updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning();
+
+    if (!updated) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    res.json({ user: sanitizeUser(updated) });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unknown error';
+    res.status(500).json({ error: msg });
+  }
+});
+
 // PUT /api/auth/users/:id/pin
 authRouter.put('/users/:id/pin', requireAuth, async (req: AuthRequest, res: Response) => {
   try {
