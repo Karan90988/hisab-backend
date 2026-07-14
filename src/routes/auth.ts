@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { db } from '../db/index.js';
-import { users } from '../db/schema.js';
+import { users, cashConfig } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth.js';
 import { CashService } from '../services/CashService.js';
@@ -32,19 +32,13 @@ authRouter.get('/has-users', async (_req: Request, res: Response) => {
 });
 
 // POST /api/auth/setup-initial
+// Each device calls this on first install — multiple users (family members) are allowed.
 authRouter.post('/setup-initial', async (req: Request, res: Response) => {
   try {
     const { name, pin } = req.body as { name?: string; pin?: string };
 
     if (!name || !pin) {
       res.status(400).json({ error: 'name and pin are required' });
-      return;
-    }
-
-    // Check if any user already exists
-    const existing = await db.select({ id: users.id }).from(users).limit(1);
-    if (existing.length) {
-      res.status(400).json({ error: 'App is already set up. Use /login instead.' });
       return;
     }
 
@@ -55,9 +49,16 @@ authRouter.post('/setup-initial', async (req: Request, res: Response) => {
       .values({ name, pinHash, role: 'ADMIN' })
       .returning();
 
-    // Initialize cash config with today's date and zero balance
-    const today = new Date().toISOString().slice(0, 10);
-    await cashService.initializeConfig(0, today);
+    // Initialize cash config only if it hasn't been set up yet (first-ever device)
+    const existingConfig = await db
+      .select({ id: cashConfig.id })
+      .from(cashConfig)
+      .where(eq(cashConfig.id, 'singleton'))
+      .limit(1);
+    if (!existingConfig.length) {
+      const today = new Date().toISOString().slice(0, 10);
+      await cashService.initializeConfig(0, today);
+    }
 
     const token = signToken({ id: newUser.id, name: newUser.name, role: newUser.role });
 

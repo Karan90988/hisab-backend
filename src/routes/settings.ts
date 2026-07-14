@@ -63,10 +63,11 @@ settingsRouter.post('/banks', requireAdmin, async (req: AuthRequest, res: Respon
 settingsRouter.put('/banks/:id', requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const id = req.params['id'] as string;
-    const { name, isActive, sortOrder } = req.body as {
+    const { name, isActive, sortOrder, openingBalance } = req.body as {
       name?: string;
       isActive?: boolean;
       sortOrder?: number;
+      openingBalance?: number;
     };
 
     const existing = await db
@@ -83,6 +84,11 @@ settingsRouter.put('/banks/:id', requireAdmin, async (req: AuthRequest, res: Res
     if (name !== undefined) updateData.name = name;
     if (isActive !== undefined) updateData.isActive = isActive;
     if (sortOrder !== undefined) updateData.sortOrder = sortOrder;
+    if (openingBalance !== undefined) {
+      updateData.openingBalance = String(openingBalance);
+      // Reset openingDate to today so past ledger entries don't offset the new balance
+      updateData.openingDate = new Date().toISOString().slice(0, 10);
+    }
 
     const [updated] = await db
       .update(bankAccounts)
@@ -298,7 +304,11 @@ settingsRouter.put('/cash-config', requireAdmin, async (req: AuthRequest, res: R
 
     const [updated] = await db
       .update(cashConfig)
-      .set({ openingBalance: String(openingBalance), updatedAt: new Date() })
+      .set({
+        openingBalance: String(openingBalance),
+        openingDate: new Date().toISOString().slice(0, 10),
+        updatedAt: new Date(),
+      })
       .where(eq(cashConfig.id, 'singleton'))
       .returning();
 
