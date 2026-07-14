@@ -20,6 +20,17 @@ function sanitizeUser(user: typeof users.$inferSelect) {
   return rest;
 }
 
+// GET /api/auth/has-users  (public — used by app to decide setup vs login)
+authRouter.get('/has-users', async (_req: Request, res: Response) => {
+  try {
+    const existing = await db.select({ id: users.id }).from(users).limit(1);
+    res.json({ hasUsers: existing.length > 0 });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unknown error';
+    res.status(500).json({ error: msg });
+  }
+});
+
 // POST /api/auth/setup-initial
 authRouter.post('/setup-initial', async (req: Request, res: Response) => {
   try {
@@ -93,8 +104,8 @@ authRouter.post('/login', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/auth/users
-authRouter.get('/users', requireAuth, async (_req: Request, res: Response) => {
+// GET /api/auth/users  (public — login screen needs this before the user is authenticated)
+authRouter.get('/users', async (_req: Request, res: Response) => {
   try {
     const allUsers = await db
       .select({
