@@ -37,17 +37,34 @@ function getDateRange(period: Period): { startDate: string; endDate: string } {
   return { startDate: start.toISOString().slice(0, 10), endDate: today };
 }
 
-// GET /api/analysis?period=today|week|month|year
+// GET /api/analysis?period=today|week|month|year  OR  ?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
 analysisRouter.get('/', async (req: AuthRequest, res: Response) => {
   try {
-    const period = (req.query.period as Period) ?? 'week';
-    const validPeriods: Period[] = ['today', 'week', 'month', 'year'];
-    if (!validPeriods.includes(period)) {
-      res.status(400).json({ error: 'period must be one of: today, week, month, year' });
-      return;
-    }
+    const { startDate: qStart, endDate: qEnd, period: qPeriod } = req.query as {
+      startDate?: string;
+      endDate?: string;
+      period?: string;
+    };
 
-    const { startDate, endDate } = getDateRange(period);
+    let startDate: string;
+    let endDate: string;
+
+    if (qStart && qEnd) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(qStart) || !/^\d{4}-\d{2}-\d{2}$/.test(qEnd)) {
+        res.status(400).json({ error: 'startDate and endDate must be YYYY-MM-DD' });
+        return;
+      }
+      startDate = qStart;
+      endDate = qEnd;
+    } else {
+      const period = (qPeriod as Period) ?? 'week';
+      const validPeriods: Period[] = ['today', 'week', 'month', 'year'];
+      if (!validPeriods.includes(period)) {
+        res.status(400).json({ error: 'period must be one of: today, week, month, year' });
+        return;
+      }
+      ({ startDate, endDate } = getDateRange(period));
+    }
 
     // Fetch dhanda history (from day closings)
     const closings = await db
