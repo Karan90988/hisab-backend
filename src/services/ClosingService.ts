@@ -13,10 +13,16 @@ interface QRCollection {
   amount: number;
 }
 
+interface BankCollection {
+  bankAccountId: string;
+  amount: number;
+}
+
 interface CloseDayInput {
   businessDate: string;
   remainingCash: number;
   qrCollections: QRCollection[];
+  bankCollections: BankCollection[];
   userId: string;
 }
 
@@ -24,7 +30,7 @@ export class ClosingService {
   private cashService = new CashService();
 
   async closeDay(input: CloseDayInput) {
-    const { businessDate, remainingCash, qrCollections, userId } = input;
+    const { businessDate, remainingCash, qrCollections, bankCollections, userId } = input;
 
     // Check if already closed
     const existing = await db
@@ -49,7 +55,8 @@ export class ClosingService {
     const todaysCashUsed = Number(cashUsedResult[0].total);
     const todaysCashCollection = remainingCash + todaysCashUsed;
     const qrTotal = qrCollections.reduce((sum, q) => sum + q.amount, 0);
-    const dhandaAmount = todaysCashCollection + qrTotal;
+    const bankCollectionTotal = bankCollections.reduce((sum, b) => sum + b.amount, 0);
+    const dhandaAmount = todaysCashCollection + qrTotal + bankCollectionTotal;
 
     // Create dayClosing record
     const [closing] = await db
@@ -73,6 +80,20 @@ export class ClosingService {
           dayClosingId: closing.id,
           businessDate,
           amount: String(qr.amount),
+        });
+      }
+    }
+
+    // Credit direct bank collections immediately to each bank
+    for (const bc of bankCollections) {
+      if (bc.amount > 0) {
+        await db.insert(ledgerEntries).values({
+          accountType: 'BANK',
+          bankAccountId: bc.bankAccountId,
+          amount: String(bc.amount),
+          businessDate,
+          source: 'DAY_CLOSE_ROLLOVER',
+          sourceId: closing.id,
         });
       }
     }

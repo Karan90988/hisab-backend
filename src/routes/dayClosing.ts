@@ -73,10 +73,12 @@ dayClosingRouter.post('/', async (req: AuthRequest, res: Response) => {
       businessDate,
       remainingCash,
       qrCollections,
+      bankCollections,
     } = req.body as {
       businessDate?: string;
       remainingCash?: number;
       qrCollections?: Array<{ qrAccountId: string; amount: number }>;
+      bankCollections?: Array<{ bankAccountId: string; amount: number }>;
     };
 
     if (!businessDate || remainingCash == null || !qrCollections) {
@@ -101,6 +103,7 @@ dayClosingRouter.post('/', async (req: AuthRequest, res: Response) => {
       businessDate,
       remainingCash,
       qrCollections,
+      bankCollections: bankCollections ?? [],
       userId,
     });
 

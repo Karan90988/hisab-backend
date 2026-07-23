@@ -1,6 +1,6 @@
 import { db } from '../db/index.js';
 import { cashConfig, ledgerEntries } from '../db/schema.js';
-import { eq, sql, and, gt } from 'drizzle-orm';
+import { eq, sql, and, gte } from 'drizzle-orm';
 
 export class CashService {
   async getConfig() {
@@ -21,7 +21,7 @@ export class CashService {
       .where(
         and(
           eq(ledgerEntries.accountType, 'RESERVE_CASH'),
-          gt(ledgerEntries.businessDate, config.openingDate)
+          gte(ledgerEntries.businessDate, config.openingDate)
         )
       );
     return Number(config.openingBalance) + Number(entries[0].total);
