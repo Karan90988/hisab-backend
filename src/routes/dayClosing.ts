@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { db } from '../db/index.js';
-import { dayClosings, qrAccounts } from '../db/schema.js';
-import { eq, inArray } from 'drizzle-orm';
+import { dayClosings, qrAccounts, ledgerEntries, bankAccounts } from '../db/schema.js';
+import { eq, inArray, and } from 'drizzle-orm';
 import { requireAuth, AuthRequest } from '../middleware/auth.js';
 import { ClosingService } from '../services/ClosingService.js';
 
@@ -50,6 +50,29 @@ dayClosingRouter.get('/:date', async (req: AuthRequest, res: Response) => {
       }));
     }
 
+    // Fetch bank collections from ledger entries created at day close
+    const bankLedgerRows = await db
+      .select({
+        bankAccountId: ledgerEntries.bankAccountId,
+        amount: ledgerEntries.amount,
+        bankName: bankAccounts.name,
+      })
+      .from(ledgerEntries)
+      .leftJoin(bankAccounts, eq(ledgerEntries.bankAccountId, bankAccounts.id))
+      .where(
+        and(
+          eq(ledgerEntries.source, 'DAY_CLOSE_ROLLOVER'),
+          eq(ledgerEntries.accountType, 'BANK'),
+          eq(ledgerEntries.sourceId, dc.id)
+        )
+      );
+
+    const bankCollections = bankLedgerRows.map((r) => ({
+      bankAccountId: r.bankAccountId,
+      bankName: r.bankName ?? 'Bank',
+      amount: Number(r.amount),
+    }));
+
     res.json({
       dayClosing: {
         ...dc,
@@ -58,6 +81,7 @@ dayClosingRouter.get('/:date', async (req: AuthRequest, res: Response) => {
         todaysCashCollection: Number(dc.todaysCashCollection),
         dhandaAmount: Number(dc.dhandaAmount),
         qrCollections: enrichedCollections,
+        bankCollections,
       },
     });
   } catch (err) {
