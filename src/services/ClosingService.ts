@@ -113,11 +113,16 @@ export class ClosingService {
       // which now includes the rollover entry we just created.
       const newBalance = await this.cashService.getReserveCashBalance();
 
+      // Set openingDate to tomorrow so today's folded entries are not counted again
+      const nextDay = new Date(businessDate + 'T00:00:00');
+      nextDay.setDate(nextDay.getDate() + 1);
+      const nextDayStr = nextDay.toISOString().slice(0, 10);
+
       await db
         .update(cashConfig)
         .set({
           openingBalance: String(newBalance),
-          openingDate: businessDate,
+          openingDate: nextDayStr,
           updatedAt: new Date(),
         })
         .where(eq(cashConfig.id, 'singleton'));
